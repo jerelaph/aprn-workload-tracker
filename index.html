@@ -1,0 +1,1779 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1e40af">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Workload">
+<title>APRN Workload Tracker</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
+<style>
+  :root {
+    --bg: #f8fafc;
+    --surface: #ffffff;
+    --border: #e2e8f0;
+    --text: #0f172a;
+    --muted: #64748b;
+    --primary: #1e40af;
+    --primary-hover: #1e3a8a;
+    --accent: #0891b2;
+    --danger: #b91c1c;
+    --warn-bg: #fffbeb;
+    --warn-border: #fbbf24;
+    --good: #15803d;
+    --shadow: 0 1px 3px rgba(0,0,0,0.06), 0 1px 2px rgba(0,0,0,0.04);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.45;
+    font-size: 15px;
+  }
+  header.appbar {
+    background: var(--primary);
+    color: white;
+    padding: 14px 20px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  header.appbar h1 { font-size: 18px; margin: 0; font-weight: 600; }
+  header.appbar .sub { font-size: 12px; opacity: 0.85; }
+  .timer-status {
+    background: rgba(255,255,255,0.15);
+    padding: 6px 12px;
+    border-radius: 6px;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+  }
+  .timer-status.idle { opacity: 0.5; }
+  .container { max-width: 1100px; margin: 0 auto; padding: 0 20px; }
+  .banner {
+    background: var(--warn-bg);
+    border: 1px solid var(--warn-border);
+    padding: 12px 16px;
+    margin: 16px 0;
+    border-radius: 6px;
+    font-size: 13px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+  }
+  .banner strong { display: block; margin-bottom: 4px; }
+  .banner button { background: transparent; border: 1px solid #92400e; color: #92400e; padding: 4px 10px; border-radius: 4px; cursor: pointer; font-size: 12px; }
+  .tabs {
+    display: flex;
+    border-bottom: 1px solid var(--border);
+    margin: 20px 0 0;
+    overflow-x: auto;
+  }
+  .tab {
+    padding: 10px 16px;
+    background: transparent;
+    border: none;
+    border-bottom: 2px solid transparent;
+    cursor: pointer;
+    font-size: 14px;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .tab.active { color: var(--primary); border-bottom-color: var(--primary); font-weight: 600; }
+  .tab:hover { color: var(--text); }
+  .panel { display: none; padding: 20px 0; }
+  .panel.active { display: block; }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px;
+    margin-bottom: 16px;
+    box-shadow: var(--shadow);
+  }
+  .card h2 { font-size: 15px; margin: 0 0 12px; color: var(--text); }
+  .card h3 { font-size: 13px; margin: 16px 0 8px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  .grid { display: grid; gap: 12px; }
+  .grid-2 { grid-template-columns: 1fr 1fr; }
+  .grid-3 { grid-template-columns: repeat(3, 1fr); }
+  .grid-4 { grid-template-columns: repeat(4, 1fr); }
+  @media (max-width: 720px) {
+    .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
+  }
+  button.cat {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--accent);
+    padding: 12px 14px;
+    border-radius: 6px;
+    cursor: pointer;
+    text-align: left;
+    font-size: 14px;
+    color: var(--text);
+    transition: background 0.1s;
+  }
+  button.cat:hover { background: #f1f5f9; }
+  button.cat.running {
+    background: #ecfdf5;
+    border-color: var(--good);
+    border-left-color: var(--good);
+    font-weight: 600;
+  }
+  button.cat .cat-time { display: block; font-size: 11px; color: var(--muted); margin-top: 2px; font-variant-numeric: tabular-nums; }
+  button.primary {
+    background: var(--primary);
+    color: white;
+    border: none;
+    padding: 8px 16px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 14px;
+  }
+  button.primary:hover { background: var(--primary-hover); }
+  button.secondary {
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border);
+    padding: 8px 16px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 14px;
+  }
+  button.secondary:hover { background: #f1f5f9; }
+  button.danger {
+    background: transparent;
+    color: var(--danger);
+    border: 1px solid var(--danger);
+    padding: 6px 12px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 13px;
+  }
+  button.danger:hover { background: #fef2f2; }
+  button.link {
+    background: transparent;
+    color: var(--primary);
+    border: none;
+    cursor: pointer;
+    font-size: 13px;
+    padding: 4px 8px;
+    text-decoration: underline;
+  }
+  input[type="text"], input[type="number"], input[type="date"], input[type="time"], input[type="datetime-local"], select, textarea {
+    width: 100%;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    font-size: 14px;
+    font-family: inherit;
+    background: white;
+    color: var(--text);
+  }
+  textarea { resize: vertical; min-height: 60px; }
+  label { font-size: 12px; color: var(--muted); display: block; margin-bottom: 4px; font-weight: 500; }
+  .field { margin-bottom: 12px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+  th { font-weight: 600; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .pill { display: inline-block; padding: 2px 8px; border-radius: 12px; font-size: 11px; font-weight: 500; }
+  .pill.afterhours { background: #fef3c7; color: #92400e; }
+  .pill.cat { color: white; }
+  .stat { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .stat-label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 4px; }
+  .empty { text-align: center; padding: 32px; color: var(--muted); font-size: 14px; }
+  .row-actions { display: flex; gap: 8px; justify-content: flex-end; }
+  .row-actions button { background: transparent; border: none; color: var(--muted); cursor: pointer; padding: 4px 6px; font-size: 12px; }
+  .row-actions button:hover { color: var(--text); }
+  .row-actions button.del:hover { color: var(--danger); }
+  .inline-form { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr auto; gap: 8px; align-items: end; }
+  @media (max-width: 720px) { .inline-form { grid-template-columns: 1fr 1fr; } }
+  .toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+  .toolbar .spacer { flex: 1; }
+  .chart-wrap { position: relative; height: 280px; }
+  .footer-note { font-size: 11px; color: var(--muted); text-align: center; padding: 20px 0 40px; }
+  details.entry-form summary { cursor: pointer; padding: 8px 0; color: var(--primary); font-size: 14px; }
+  details.entry-form[open] summary { margin-bottom: 12px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; color: var(--muted); }
+  .legend .swatch { display: inline-block; width: 12px; height: 12px; border-radius: 2px; vertical-align: middle; margin-right: 4px; }
+  .privacy-modal { position: fixed; inset: 0; background: rgba(15,23,42,0.6); display: flex; align-items: center; justify-content: center; z-index: 100; }
+  .privacy-modal .modal-inner { background: white; padding: 24px; border-radius: 8px; max-width: 520px; margin: 20px; }
+  .privacy-modal h2 { margin-top: 0; }
+  .privacy-modal ul { padding-left: 20px; font-size: 14px; }
+  .privacy-modal li { margin-bottom: 6px; }
+  .nowrap { white-space: nowrap; }
+  .banner.nag { background: #eff6ff; border-color: #93c5fd; }
+  .banner.nag button { border-color: var(--primary); color: var(--primary); }
+  /* Safe-area padding when launched as an installed PWA on iOS */
+  @supports (padding: max(0px)) {
+    header.appbar { padding-top: max(14px, env(safe-area-inset-top)); padding-left: max(20px, env(safe-area-inset-left)); padding-right: max(20px, env(safe-area-inset-right)); }
+    body { padding-bottom: env(safe-area-inset-bottom); }
+  }
+</style>
+</head>
+<body>
+
+<header class="appbar">
+  <div>
+    <h1>APRN Workload Tracker</h1>
+    <div class="sub">Personal time documentation for UMPNC workload review</div>
+  </div>
+  <div id="timerStatus" class="timer-status idle">No timer running</div>
+</header>
+
+<div class="container">
+
+  <div class="banner" id="phiBanner" style="display:none">
+    <div>
+      <strong>Privacy reminder</strong>
+      Do not enter any patient identifiers (names, MRNs, dates of birth, room numbers) in this app. Notes are for your own context only &mdash; describe the work, not the patient.
+    </div>
+    <button onclick="document.getElementById('phiBanner').style.display='none'">Dismiss</button>
+  </div>
+
+  <div class="banner nag" id="backupNag" style="display:none">
+    <div>
+      <strong id="backupNagTitle">Back up your data</strong>
+      <span id="backupNagBody">Your data lives only in this browser. Download a backup so you don't lose it.</span>
+    </div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;">
+      <button onclick="exportBackup(); dismissBackupNag()">Back up now</button>
+      <button onclick="dismissBackupNag()">Later</button>
+    </div>
+  </div>
+
+  <div class="banner" id="installHint" style="display:none;background:#f0fdfa;border-color:#5eead4;">
+    <div>
+      <strong>Install for offline use</strong>
+      <span id="installHintBody">Pin this to your home screen so it works without internet and survives browser cleanup.</span>
+    </div>
+    <button onclick="document.getElementById('installHint').style.display='none'">Got it</button>
+  </div>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab active" data-tab="log">Log</button>
+    <button class="tab" data-tab="dashboard">Dashboard</button>
+    <button class="tab" data-tab="packet">Workload Packet</button>
+    <button class="tab" data-tab="data">Data</button>
+    <button class="tab" data-tab="settings">Settings</button>
+  </nav>
+
+  <!-- LOG -->
+  <section class="panel active" id="panel-log">
+    <div class="card">
+      <h2>Quick log</h2>
+      <p style="margin: 0 0 12px; color: var(--muted); font-size: 13px;">
+        Tap a category to start the timer. Tap again to stop. The current entry is auto-saved.
+      </p>
+      <div class="grid grid-2" id="categoryButtons"></div>
+      <div style="margin-top: 12px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+        <label style="display: flex; align-items: center; gap: 6px; margin: 0; color: var(--text); font-size: 13px;">
+          <input type="checkbox" id="timerAfterHours" style="width: auto;"> Mark as after-hours
+        </label>
+        <input type="text" id="timerNotes" placeholder="Optional notes (no patient identifiers)" style="flex: 1; min-width: 200px;">
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Missed break</h2>
+      <p style="margin: 0 0 12px; color: var(--muted); font-size: 13px;">Log a meal or rest break you were unable to take.</p>
+      <div class="inline-form">
+        <div>
+          <label>Date</label>
+          <input type="date" id="breakDate">
+        </div>
+        <div>
+          <label>Type</label>
+          <select id="breakType">
+            <option value="meal">Meal break</option>
+            <option value="rest">Rest break</option>
+          </select>
+        </div>
+        <div style="grid-column: span 2;">
+          <label>Reason / context (no patient identifiers)</label>
+          <input type="text" id="breakReason" placeholder="e.g., admit + 2 codes back-to-back, no coverage">
+        </div>
+        <button class="primary" onclick="addMissedBreak()">Log break</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <details class="entry-form">
+        <summary>+ Add a past entry manually</summary>
+        <div class="inline-form">
+          <div>
+            <label>Category</label>
+            <select id="manualCategory"></select>
+          </div>
+          <div>
+            <label>Start</label>
+            <input type="datetime-local" id="manualStart">
+          </div>
+          <div>
+            <label>End</label>
+            <input type="datetime-local" id="manualEnd">
+          </div>
+          <div>
+            <label style="display: flex; align-items: center; gap: 4px;">
+              <input type="checkbox" id="manualAfterHours" style="width: auto;"> After-hours
+            </label>
+            <input type="text" id="manualNotes" placeholder="Notes">
+          </div>
+          <button class="primary" onclick="addManualEntry()">Add</button>
+        </div>
+      </details>
+    </div>
+
+    <div class="card">
+      <div class="toolbar">
+        <h2 style="margin: 0;">Recent entries</h2>
+        <div class="spacer"></div>
+        <select id="logRangeFilter" onchange="renderEntriesTable()">
+          <option value="today">Today</option>
+          <option value="7" selected>Last 7 days</option>
+          <option value="30">Last 30 days</option>
+          <option value="all">All</option>
+        </select>
+      </div>
+      <div id="entriesTableWrap"></div>
+    </div>
+
+    <div class="card">
+      <div class="toolbar">
+        <h2 style="margin: 0;">Missed breaks</h2>
+      </div>
+      <div id="breaksTableWrap"></div>
+    </div>
+  </section>
+
+  <!-- DASHBOARD -->
+  <section class="panel" id="panel-dashboard">
+    <div class="card">
+      <div class="toolbar">
+        <h2 style="margin: 0;">Dashboard</h2>
+        <div class="spacer"></div>
+        <label style="margin: 0;">From</label>
+        <input type="date" id="dashFrom" style="width: auto;">
+        <label style="margin: 0;">To</label>
+        <input type="date" id="dashTo" style="width: auto;">
+        <button class="secondary" onclick="renderDashboard()">Update</button>
+      </div>
+      <div class="grid grid-4" id="dashStats"></div>
+    </div>
+
+    <div class="card">
+      <h2>Hours by category</h2>
+      <div class="chart-wrap"><canvas id="chartByCategory"></canvas></div>
+    </div>
+
+    <div class="card">
+      <h2>Daily hours (stacked by category)</h2>
+      <div class="chart-wrap"><canvas id="chartDaily"></canvas></div>
+    </div>
+
+    <div class="card">
+      <h2>After-hours by week</h2>
+      <div class="chart-wrap"><canvas id="chartAfterHours"></canvas></div>
+    </div>
+  </section>
+
+  <!-- WORKLOAD PACKET -->
+  <section class="panel" id="panel-packet">
+    <div class="card">
+      <h2>Workload review documentation packet</h2>
+      <p style="color: var(--muted); font-size: 13px;">
+        Generates a printable PDF aligned to a UMPNC workload review submission: totals by category, after-hours hours, missed breaks, and a narrative section. This is your own documentation &mdash; attach it to whichever official form your unit uses.
+      </p>
+      <div class="grid grid-2">
+        <div class="field">
+          <label>Period start</label>
+          <input type="date" id="packetFrom">
+        </div>
+        <div class="field">
+          <label>Period end</label>
+          <input type="date" id="packetTo">
+        </div>
+      </div>
+      <div class="field">
+        <label>Narrative / summary statement</label>
+        <textarea id="packetNarrative" rows="6" placeholder="Briefly describe the workload concerns this period covers: assignment patterns, staffing context, acuity, any incidents. Avoid patient identifiers."></textarea>
+      </div>
+      <div class="field">
+        <label style="display: flex; align-items: center; gap: 6px;">
+          <input type="checkbox" id="packetIncludeEntries" style="width: auto;" checked>
+          Include detailed entry log as appendix
+        </label>
+      </div>
+      <div class="field">
+        <label style="display: flex; align-items: center; gap: 6px;">
+          <input type="checkbox" id="packetIncludeBreaks" style="width: auto;" checked>
+          Include missed breaks log
+        </label>
+      </div>
+      <button class="primary" onclick="generatePacketPDF()">Generate PDF</button>
+    </div>
+
+    <div class="card">
+      <h2>Preview totals</h2>
+      <div id="packetPreview"></div>
+    </div>
+  </section>
+
+  <!-- DATA -->
+  <section class="panel" id="panel-data">
+    <div class="card">
+      <h2>CSV export</h2>
+      <p style="color: var(--muted); font-size: 13px;">Download raw entries as CSV for spreadsheet analysis.</p>
+      <div class="grid grid-2">
+        <div class="field"><label>From</label><input type="date" id="csvFrom"></div>
+        <div class="field"><label>To</label><input type="date" id="csvTo"></div>
+      </div>
+      <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+        <button class="primary" onclick="exportCSV('entries')">Entries CSV</button>
+        <button class="secondary" onclick="exportCSV('breaks')">Missed breaks CSV</button>
+        <button class="secondary" onclick="exportCSV('daily')">Daily totals CSV</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Import CSV</h2>
+      <p style="color: var(--muted); font-size: 13px;">
+        Bring in data from the companion Excel workbook or from a CSV. Columns must match the export format
+        (entries: <code>date,start,end,category,hours,after_hours,notes</code> · breaks: <code>date,type,reason</code>).
+        Duplicates are detected automatically and skipped.
+      </p>
+      <div class="inline-form">
+        <div>
+          <label>What kind of CSV?</label>
+          <select id="csvImportKind">
+            <option value="entries">Entries</option>
+            <option value="breaks">Missed breaks</option>
+          </select>
+        </div>
+        <div style="grid-column: span 3;">
+          <label>File</label>
+          <input type="file" id="csvImportFile" accept=".csv,text/csv">
+        </div>
+        <button class="primary" onclick="importCSV()">Import</button>
+      </div>
+      <div id="csvImportResult" style="margin-top: 10px; font-size: 13px;"></div>
+    </div>
+
+    <div class="card">
+      <h2>Backup &amp; restore</h2>
+      <p style="color: var(--muted); font-size: 13px;">
+        Your data is stored only in this browser. If you clear browsing data, switch browsers, or move this file, the data will not follow. <strong>Back up regularly.</strong>
+      </p>
+      <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+        <button class="primary" onclick="exportBackup()">Download backup (JSON)</button>
+        <button class="secondary" onclick="document.getElementById('restoreFile').click()">Restore from backup</button>
+        <input type="file" id="restoreFile" accept=".json,application/json" style="display:none" onchange="restoreBackup(event)">
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Danger zone</h2>
+      <p style="color: var(--muted); font-size: 13px;">Permanently erase all entries, breaks, and settings from this browser.</p>
+      <button class="danger" onclick="wipeAll()">Erase all data</button>
+    </div>
+  </section>
+
+  <!-- SETTINGS -->
+  <section class="panel" id="panel-settings">
+    <div class="card">
+      <h2>About you (optional)</h2>
+      <p style="color: var(--muted); font-size: 13px;">Used only on PDF packets. Leave blank if you don't want it printed.</p>
+      <div class="grid grid-2">
+        <div class="field"><label>Name</label><input type="text" id="setName" placeholder="e.g., Jane Doe, MSN, AGPCNP-BC"></div>
+        <div class="field"><label>Role / unit</label><input type="text" id="setRole" placeholder="e.g., APRN — Adult Hospital Medicine"></div>
+        <div class="field"><label>FTE</label><input type="number" id="setFte" step="0.05" min="0" max="1.5" value="1.0"></div>
+        <div class="field"><label>Weekly hours benchmark (for dashboard reference)</label><input type="number" id="setWeeklyHours" step="1" min="0" max="80" value="40"></div>
+        <div class="field"><label>Typical shift start</label><input type="time" id="setShiftStart" value="07:00"></div>
+        <div class="field"><label>Typical shift end</label><input type="time" id="setShiftEnd" value="17:00"></div>
+      </div>
+      <p style="color: var(--muted); font-size: 12px; margin: 0;">After-hours flag is auto-suggested for entries outside your typical shift window. You can always override it.</p>
+      <div style="margin-top: 12px;"><button class="primary" onclick="saveSettings()">Save settings</button></div>
+    </div>
+
+    <div class="card">
+      <h2>Categories</h2>
+      <p style="color: var(--muted); font-size: 13px;">Built-in categories cover most workload-review buckets. Add custom ones if needed (e.g., research, on-call coverage).</p>
+      <div id="categoryList"></div>
+      <div class="inline-form" style="margin-top: 12px;">
+        <div style="grid-column: span 3;">
+          <label>New category label</label>
+          <input type="text" id="newCatLabel" placeholder="e.g., On-call coverage">
+        </div>
+        <div>
+          <label>Color</label>
+          <input type="color" id="newCatColor" value="#0891b2" style="height: 38px;">
+        </div>
+        <button class="primary" onclick="addCategory()">Add</button>
+      </div>
+    </div>
+  </section>
+
+  <div class="footer-note">
+    APRN Workload Tracker &middot; runs locally in your browser &middot; no data leaves your device.
+  </div>
+</div>
+
+<!-- First-run privacy modal -->
+<div class="privacy-modal" id="privacyModal" style="display:none">
+  <div class="modal-inner">
+    <h2>Before you start</h2>
+    <p>This tool runs entirely in your browser. Nothing is sent to a server. To keep it that way:</p>
+    <ul>
+      <li><strong>Do not enter patient identifiers.</strong> No names, MRNs, DOBs, or room numbers in notes or narratives.</li>
+      <li><strong>Your data lives in this browser only.</strong> Use the <em>Data</em> tab to back up regularly.</li>
+      <li><strong>This is your personal documentation.</strong> It supports a UMPNC workload review but does not replace your unit's official process.</li>
+    </ul>
+    <div style="margin-top: 16px; text-align: right;">
+      <button class="primary" onclick="acknowledgePrivacy()">I understand</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ========================================================================
+   STATE & PERSISTENCE
+   ======================================================================== */
+
+const STORAGE_KEY = 'aprn-workload-tracker-v1';
+
+const DEFAULT_CATEGORIES = [
+  { id: 'direct',   label: 'Direct patient care',                color: '#1e40af', builtin: true },
+  { id: 'doc',      label: 'Documentation / EHR',                color: '#b91c1c', builtin: true },
+  { id: 'indirect', label: 'Indirect care (calls, coordination)', color: '#ea580c', builtin: true },
+  { id: 'meetings', label: 'Meetings / teaching / committees',   color: '#7c3aed', builtin: true }
+];
+
+const DEFAULT_STATE = {
+  schemaVersion: 1,
+  categories: DEFAULT_CATEGORIES,
+  entries: [],
+  missedBreaks: [],
+  currentTimer: null,
+  settings: {
+    name: '',
+    role: '',
+    fte: 1.0,
+    weeklyHoursBenchmark: 40,
+    typicalShiftStart: '07:00',
+    typicalShiftEnd: '17:00',
+    privacyAcknowledged: false,
+    lastBackupAt: null,
+    backupNagDismissedAt: null
+  }
+};
+
+let STATE = loadState();
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return structuredClone(DEFAULT_STATE);
+    const parsed = JSON.parse(raw);
+    // Merge to fill in any missing keys from defaults
+    return {
+      ...structuredClone(DEFAULT_STATE),
+      ...parsed,
+      settings: { ...DEFAULT_STATE.settings, ...(parsed.settings || {}) },
+      categories: parsed.categories && parsed.categories.length ? parsed.categories : structuredClone(DEFAULT_CATEGORIES)
+    };
+  } catch (e) {
+    console.error('Failed to load state', e);
+    return structuredClone(DEFAULT_STATE);
+  }
+}
+
+function saveState() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(STATE));
+}
+
+function uid() {
+  return 'id_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+}
+
+/* ========================================================================
+   DATE & TIME UTILITIES
+   ======================================================================== */
+
+function toLocalDateString(d) {
+  const dt = (d instanceof Date) ? d : new Date(d);
+  const y = dt.getFullYear();
+  const m = String(dt.getMonth() + 1).padStart(2, '0');
+  const day = String(dt.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function todayStr() { return toLocalDateString(new Date()); }
+
+function daysAgoStr(n) {
+  const d = new Date();
+  d.setDate(d.getDate() - n);
+  return toLocalDateString(d);
+}
+
+function formatTime(d) {
+  const dt = (d instanceof Date) ? d : new Date(d);
+  return dt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+}
+
+function formatDateTime(d) {
+  const dt = (d instanceof Date) ? d : new Date(d);
+  return dt.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+}
+
+function formatDuration(minutes) {
+  if (minutes < 1) return '<1m';
+  const h = Math.floor(minutes / 60);
+  const m = Math.round(minutes % 60);
+  if (h === 0) return `${m}m`;
+  if (m === 0) return `${h}h`;
+  return `${h}h ${m}m`;
+}
+
+function formatHoursDecimal(minutes) {
+  return (minutes / 60).toFixed(2);
+}
+
+function isAfterHours(startISO) {
+  const dt = new Date(startISO);
+  const hm = dt.getHours() * 60 + dt.getMinutes();
+  const [sh, sm] = STATE.settings.typicalShiftStart.split(':').map(Number);
+  const [eh, em] = STATE.settings.typicalShiftEnd.split(':').map(Number);
+  const shiftStart = sh * 60 + sm;
+  const shiftEnd = eh * 60 + em;
+  if (shiftStart < shiftEnd) {
+    return hm < shiftStart || hm >= shiftEnd;
+  } else {
+    return hm < shiftStart && hm >= shiftEnd;
+  }
+}
+
+function entryDurationMinutes(entry) {
+  if (!entry.end) return 0;
+  return Math.max(0, (new Date(entry.end) - new Date(entry.start)) / 60000);
+}
+
+function getCategory(id) {
+  return STATE.categories.find(c => c.id === id) || { id, label: '(deleted)', color: '#94a3b8' };
+}
+
+function inRange(isoOrDate, fromStr, toStr) {
+  const d = toLocalDateString(isoOrDate);
+  if (fromStr && d < fromStr) return false;
+  if (toStr && d > toStr) return false;
+  return true;
+}
+
+/* ========================================================================
+   TIMER
+   ======================================================================== */
+
+function startTimer(categoryId) {
+  if (STATE.currentTimer) {
+    stopTimer();
+  }
+  STATE.currentTimer = {
+    categoryId,
+    start: new Date().toISOString(),
+    afterHours: document.getElementById('timerAfterHours').checked,
+    notes: document.getElementById('timerNotes').value.trim()
+  };
+  saveState();
+  renderAll();
+}
+
+function stopTimer() {
+  if (!STATE.currentTimer) return;
+  const t = STATE.currentTimer;
+  const end = new Date().toISOString();
+  const minutes = (new Date(end) - new Date(t.start)) / 60000;
+  if (minutes < 0.25) {
+    // Discard near-zero entries (mis-clicks)
+    STATE.currentTimer = null;
+    saveState();
+    renderAll();
+    return;
+  }
+  const afterHours = t.afterHours || isAfterHours(t.start);
+  STATE.entries.push({
+    id: uid(),
+    categoryId: t.categoryId,
+    start: t.start,
+    end,
+    afterHours,
+    notes: t.notes || ''
+  });
+  STATE.currentTimer = null;
+  document.getElementById('timerNotes').value = '';
+  document.getElementById('timerAfterHours').checked = false;
+  saveState();
+  renderAll();
+}
+
+function tickTimer() {
+  const el = document.getElementById('timerStatus');
+  if (!STATE.currentTimer) {
+    el.textContent = 'No timer running';
+    el.classList.add('idle');
+    return;
+  }
+  el.classList.remove('idle');
+  const cat = getCategory(STATE.currentTimer.categoryId);
+  const min = (Date.now() - new Date(STATE.currentTimer.start).getTime()) / 60000;
+  el.textContent = `● ${cat.label} — ${formatDuration(min)}`;
+  // also re-render category buttons time display
+  document.querySelectorAll('.cat-time').forEach(node => {
+    if (node.dataset.catId === STATE.currentTimer.categoryId) {
+      node.textContent = formatDuration(min);
+    }
+  });
+}
+
+/* ========================================================================
+   ENTRY MANAGEMENT
+   ======================================================================== */
+
+function addManualEntry() {
+  const categoryId = document.getElementById('manualCategory').value;
+  const startStr = document.getElementById('manualStart').value;
+  const endStr = document.getElementById('manualEnd').value;
+  const afterHoursManual = document.getElementById('manualAfterHours').checked;
+  const notes = document.getElementById('manualNotes').value.trim();
+  if (!startStr || !endStr) { alert('Please enter both start and end times.'); return; }
+  const start = new Date(startStr).toISOString();
+  const end = new Date(endStr).toISOString();
+  if (new Date(end) <= new Date(start)) { alert('End must be after start.'); return; }
+  STATE.entries.push({
+    id: uid(),
+    categoryId,
+    start,
+    end,
+    afterHours: afterHoursManual || isAfterHours(start),
+    notes
+  });
+  document.getElementById('manualStart').value = '';
+  document.getElementById('manualEnd').value = '';
+  document.getElementById('manualNotes').value = '';
+  document.getElementById('manualAfterHours').checked = false;
+  saveState();
+  renderAll();
+}
+
+function deleteEntry(id) {
+  if (!confirm('Delete this entry?')) return;
+  STATE.entries = STATE.entries.filter(e => e.id !== id);
+  saveState();
+  renderAll();
+}
+
+function editEntry(id) {
+  const e = STATE.entries.find(x => x.id === id);
+  if (!e) return;
+  const newNotes = prompt('Notes (no patient identifiers):', e.notes || '');
+  if (newNotes === null) return;
+  e.notes = newNotes.trim();
+  saveState();
+  renderAll();
+}
+
+function toggleEntryAfterHours(id) {
+  const e = STATE.entries.find(x => x.id === id);
+  if (!e) return;
+  e.afterHours = !e.afterHours;
+  saveState();
+  renderAll();
+}
+
+/* ========================================================================
+   MISSED BREAKS
+   ======================================================================== */
+
+function addMissedBreak() {
+  const date = document.getElementById('breakDate').value || todayStr();
+  const type = document.getElementById('breakType').value;
+  const reason = document.getElementById('breakReason').value.trim();
+  STATE.missedBreaks.push({ id: uid(), date, type, reason });
+  document.getElementById('breakReason').value = '';
+  saveState();
+  renderAll();
+}
+
+function deleteBreak(id) {
+  if (!confirm('Delete this missed-break record?')) return;
+  STATE.missedBreaks = STATE.missedBreaks.filter(b => b.id !== id);
+  saveState();
+  renderAll();
+}
+
+/* ========================================================================
+   CATEGORIES
+   ======================================================================== */
+
+function addCategory() {
+  const label = document.getElementById('newCatLabel').value.trim();
+  const color = document.getElementById('newCatColor').value;
+  if (!label) return;
+  STATE.categories.push({ id: 'custom_' + uid(), label, color, builtin: false });
+  document.getElementById('newCatLabel').value = '';
+  saveState();
+  renderAll();
+}
+
+function deleteCategory(id) {
+  const cat = getCategory(id);
+  if (cat.builtin) { alert("Built-in categories can't be deleted."); return; }
+  const used = STATE.entries.some(e => e.categoryId === id);
+  if (used && !confirm('This category has logged entries. Deleting it will keep the entries but show "(deleted)" for the label. Continue?')) return;
+  STATE.categories = STATE.categories.filter(c => c.id !== id);
+  saveState();
+  renderAll();
+}
+
+function renameCategory(id) {
+  const cat = getCategory(id);
+  const newLabel = prompt('Category label:', cat.label);
+  if (!newLabel || !newLabel.trim()) return;
+  cat.label = newLabel.trim();
+  saveState();
+  renderAll();
+}
+
+/* ========================================================================
+   SETTINGS
+   ======================================================================== */
+
+function saveSettings() {
+  STATE.settings.name = document.getElementById('setName').value.trim();
+  STATE.settings.role = document.getElementById('setRole').value.trim();
+  STATE.settings.fte = parseFloat(document.getElementById('setFte').value) || 1.0;
+  STATE.settings.weeklyHoursBenchmark = parseFloat(document.getElementById('setWeeklyHours').value) || 40;
+  STATE.settings.typicalShiftStart = document.getElementById('setShiftStart').value || '07:00';
+  STATE.settings.typicalShiftEnd = document.getElementById('setShiftEnd').value || '17:00';
+  saveState();
+  alert('Settings saved.');
+}
+
+function loadSettingsIntoForm() {
+  document.getElementById('setName').value = STATE.settings.name;
+  document.getElementById('setRole').value = STATE.settings.role;
+  document.getElementById('setFte').value = STATE.settings.fte;
+  document.getElementById('setWeeklyHours').value = STATE.settings.weeklyHoursBenchmark;
+  document.getElementById('setShiftStart').value = STATE.settings.typicalShiftStart;
+  document.getElementById('setShiftEnd').value = STATE.settings.typicalShiftEnd;
+}
+
+function acknowledgePrivacy() {
+  STATE.settings.privacyAcknowledged = true;
+  saveState();
+  document.getElementById('privacyModal').style.display = 'none';
+  document.getElementById('phiBanner').style.display = '';
+}
+
+/* ========================================================================
+   RENDERERS — LOG TAB
+   ======================================================================== */
+
+function renderCategoryButtons() {
+  const wrap = document.getElementById('categoryButtons');
+  const running = STATE.currentTimer;
+  wrap.innerHTML = STATE.categories.map(c => {
+    const isRunning = running && running.categoryId === c.id;
+    const runningMin = isRunning ? (Date.now() - new Date(running.start).getTime()) / 60000 : 0;
+    return `
+      <button class="cat ${isRunning ? 'running' : ''}" style="border-left-color: ${c.color}" onclick="${isRunning ? 'stopTimer()' : `startTimer('${c.id}')`}">
+        ${isRunning ? '⏹ Stop — ' : '▶ '}${escapeHTML(c.label)}
+        <span class="cat-time" data-cat-id="${c.id}">${isRunning ? formatDuration(runningMin) : ''}</span>
+      </button>`;
+  }).join('');
+  // populate manual entry category dropdown
+  const sel = document.getElementById('manualCategory');
+  sel.innerHTML = STATE.categories.map(c => `<option value="${c.id}">${escapeHTML(c.label)}</option>`).join('');
+}
+
+function renderEntriesTable() {
+  const range = document.getElementById('logRangeFilter').value;
+  let from = null;
+  if (range === 'today') from = todayStr();
+  else if (range === '7') from = daysAgoStr(6);
+  else if (range === '30') from = daysAgoStr(29);
+
+  let entries = [...STATE.entries].sort((a, b) => new Date(b.start) - new Date(a.start));
+  if (from) entries = entries.filter(e => toLocalDateString(e.start) >= from);
+
+  const wrap = document.getElementById('entriesTableWrap');
+  if (!entries.length) { wrap.innerHTML = '<div class="empty">No entries in this range yet.</div>'; return; }
+
+  wrap.innerHTML = `
+    <table>
+      <thead>
+        <tr>
+          <th>When</th>
+          <th>Category</th>
+          <th class="num">Duration</th>
+          <th>Notes</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        ${entries.map(e => {
+          const cat = getCategory(e.categoryId);
+          const minutes = entryDurationMinutes(e);
+          return `
+            <tr>
+              <td class="nowrap">${formatDateTime(e.start)}<br><span style="font-size:11px;color:var(--muted)">→ ${formatTime(e.end)}</span></td>
+              <td><span class="pill cat" style="background:${cat.color}">${escapeHTML(cat.label)}</span>${e.afterHours ? ' <span class="pill afterhours">after-hours</span>' : ''}</td>
+              <td class="num">${formatDuration(minutes)}</td>
+              <td style="font-size:13px;color:var(--muted)">${escapeHTML(e.notes || '')}</td>
+              <td><div class="row-actions">
+                <button onclick="toggleEntryAfterHours('${e.id}')" title="Toggle after-hours flag">⏰</button>
+                <button onclick="editEntry('${e.id}')" title="Edit notes">✎</button>
+                <button class="del" onclick="deleteEntry('${e.id}')" title="Delete">✕</button>
+              </div></td>
+            </tr>`;
+        }).join('')}
+      </tbody>
+    </table>`;
+}
+
+function renderBreaksTable() {
+  const wrap = document.getElementById('breaksTableWrap');
+  const breaks = [...STATE.missedBreaks].sort((a, b) => b.date.localeCompare(a.date));
+  if (!breaks.length) { wrap.innerHTML = '<div class="empty">No missed breaks logged.</div>'; return; }
+  wrap.innerHTML = `
+    <table>
+      <thead><tr><th>Date</th><th>Type</th><th>Reason</th><th></th></tr></thead>
+      <tbody>
+        ${breaks.map(b => `
+          <tr>
+            <td class="nowrap">${b.date}</td>
+            <td>${b.type === 'meal' ? 'Meal break' : 'Rest break'}</td>
+            <td style="font-size:13px;color:var(--muted)">${escapeHTML(b.reason || '')}</td>
+            <td><div class="row-actions"><button class="del" onclick="deleteBreak('${b.id}')" title="Delete">✕</button></div></td>
+          </tr>`).join('')}
+      </tbody>
+    </table>`;
+}
+
+function renderCategoryList() {
+  const wrap = document.getElementById('categoryList');
+  wrap.innerHTML = `
+    <table>
+      <thead><tr><th></th><th>Label</th><th>Type</th><th></th></tr></thead>
+      <tbody>
+        ${STATE.categories.map(c => `
+          <tr>
+            <td><span class="legend"><span class="swatch" style="background:${c.color}"></span></span></td>
+            <td>${escapeHTML(c.label)}</td>
+            <td style="color:var(--muted);font-size:12px">${c.builtin ? 'built-in' : 'custom'}</td>
+            <td><div class="row-actions">
+              <button onclick="renameCategory('${c.id}')">Rename</button>
+              ${c.builtin ? '' : `<button class="del" onclick="deleteCategory('${c.id}')">Delete</button>`}
+            </div></td>
+          </tr>`).join('')}
+      </tbody>
+    </table>`;
+}
+
+/* ========================================================================
+   AGGREGATIONS
+   ======================================================================== */
+
+function summarize(fromStr, toStr) {
+  const entries = STATE.entries.filter(e => inRange(e.start, fromStr, toStr));
+  const breaks = STATE.missedBreaks.filter(b => inRange(b.date, fromStr, toStr));
+  const byCat = {};
+  let totalMin = 0;
+  let afterHoursMin = 0;
+  const byDay = {}; // 'YYYY-MM-DD' -> { catId -> minutes, total }
+  for (const e of entries) {
+    const m = entryDurationMinutes(e);
+    if (m <= 0) continue;
+    byCat[e.categoryId] = (byCat[e.categoryId] || 0) + m;
+    totalMin += m;
+    if (e.afterHours) afterHoursMin += m;
+    const d = toLocalDateString(e.start);
+    if (!byDay[d]) byDay[d] = { total: 0 };
+    byDay[d][e.categoryId] = (byDay[d][e.categoryId] || 0) + m;
+    byDay[d].total += m;
+  }
+  return { entries, breaks, byCat, totalMin, afterHoursMin, byDay };
+}
+
+function weekOf(dateStr) {
+  // ISO-ish: return start-of-week (Monday) as YYYY-MM-DD
+  const d = new Date(dateStr + 'T12:00:00');
+  const day = d.getDay() || 7;
+  d.setDate(d.getDate() - (day - 1));
+  return toLocalDateString(d);
+}
+
+/* ========================================================================
+   DASHBOARD
+   ======================================================================== */
+
+let charts = {};
+
+function renderDashboard() {
+  const from = document.getElementById('dashFrom').value || daysAgoStr(29);
+  const to = document.getElementById('dashTo').value || todayStr();
+  document.getElementById('dashFrom').value = from;
+  document.getElementById('dashTo').value = to;
+  const s = summarize(from, to);
+
+  const days = Math.max(1, Math.round((new Date(to) - new Date(from)) / 86400000) + 1);
+  const weeks = days / 7;
+  const benchmarkMin = STATE.settings.weeklyHoursBenchmark * STATE.settings.fte * 60 * weeks;
+  const variance = s.totalMin - benchmarkMin;
+
+  document.getElementById('dashStats').innerHTML = `
+    <div class="card" style="margin:0">
+      <div class="stat-label">Total hours</div>
+      <div class="stat">${formatHoursDecimal(s.totalMin)}</div>
+      <div style="font-size:12px;color:var(--muted)">${days} days · ${weeks.toFixed(1)} weeks</div>
+    </div>
+    <div class="card" style="margin:0">
+      <div class="stat-label">After-hours</div>
+      <div class="stat" style="color:#b45309">${formatHoursDecimal(s.afterHoursMin)}</div>
+      <div style="font-size:12px;color:var(--muted)">${s.totalMin > 0 ? ((s.afterHoursMin / s.totalMin) * 100).toFixed(0) : 0}% of tracked time</div>
+    </div>
+    <div class="card" style="margin:0">
+      <div class="stat-label">Missed breaks</div>
+      <div class="stat" style="color:var(--danger)">${s.breaks.length}</div>
+      <div style="font-size:12px;color:var(--muted)">${s.breaks.filter(b=>b.type==='meal').length} meal · ${s.breaks.filter(b=>b.type==='rest').length} rest</div>
+    </div>
+    <div class="card" style="margin:0">
+      <div class="stat-label">vs. benchmark</div>
+      <div class="stat" style="color:${variance > 0 ? 'var(--danger)' : 'var(--good)'}">${variance >= 0 ? '+' : ''}${formatHoursDecimal(variance)}</div>
+      <div style="font-size:12px;color:var(--muted)">${STATE.settings.weeklyHoursBenchmark}h/wk × ${STATE.settings.fte} FTE</div>
+    </div>
+  `;
+
+  renderChartByCategory(s);
+  renderChartDaily(s, from, to);
+  renderChartAfterHours(s, from, to);
+}
+
+function renderChartByCategory(s) {
+  const ctx = document.getElementById('chartByCategory');
+  if (charts.byCategory) charts.byCategory.destroy();
+  const cats = STATE.categories.filter(c => s.byCat[c.id]);
+  charts.byCategory = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: cats.map(c => c.label),
+      datasets: [{
+        label: 'Hours',
+        data: cats.map(c => +(s.byCat[c.id] / 60).toFixed(2)),
+        backgroundColor: cats.map(c => c.color)
+      }]
+    },
+    options: {
+      indexAxis: 'y',
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: { x: { title: { display: true, text: 'Hours' } } }
+    }
+  });
+}
+
+function renderChartDaily(s, from, to) {
+  const ctx = document.getElementById('chartDaily');
+  if (charts.daily) charts.daily.destroy();
+  // build full date series
+  const labels = [];
+  const start = new Date(from + 'T12:00:00');
+  const end = new Date(to + 'T12:00:00');
+  for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
+    labels.push(toLocalDateString(d));
+  }
+  const cats = STATE.categories.filter(c => s.byCat[c.id]);
+  const datasets = cats.map(c => ({
+    label: c.label,
+    data: labels.map(d => +(((s.byDay[d] && s.byDay[d][c.id]) || 0) / 60).toFixed(2)),
+    backgroundColor: c.color,
+    stack: 'cat'
+  }));
+  charts.daily = new Chart(ctx, {
+    type: 'bar',
+    data: { labels, datasets },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { position: 'bottom', labels: { boxWidth: 12 } } },
+      scales: {
+        x: { stacked: true, ticks: { maxRotation: 60, minRotation: 60 } },
+        y: { stacked: true, title: { display: true, text: 'Hours' } }
+      }
+    }
+  });
+}
+
+function renderChartAfterHours(s, from, to) {
+  const ctx = document.getElementById('chartAfterHours');
+  if (charts.afterHours) charts.afterHours.destroy();
+  // group by week
+  const weekly = {};
+  for (const e of s.entries) {
+    if (!e.afterHours) continue;
+    const wk = weekOf(toLocalDateString(e.start));
+    weekly[wk] = (weekly[wk] || 0) + entryDurationMinutes(e);
+  }
+  const weeks = Object.keys(weekly).sort();
+  charts.afterHours = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: weeks,
+      datasets: [{
+        label: 'After-hours (hours)',
+        data: weeks.map(w => +(weekly[w] / 60).toFixed(2)),
+        borderColor: '#b45309',
+        backgroundColor: 'rgba(180,83,9,0.15)',
+        fill: true,
+        tension: 0.2
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: { y: { title: { display: true, text: 'Hours' } } }
+    }
+  });
+}
+
+/* ========================================================================
+   PACKET (PDF)
+   ======================================================================== */
+
+function renderPacketPreview() {
+  const from = document.getElementById('packetFrom').value || daysAgoStr(29);
+  const to = document.getElementById('packetTo').value || todayStr();
+  document.getElementById('packetFrom').value = from;
+  document.getElementById('packetTo').value = to;
+  const s = summarize(from, to);
+
+  const rows = STATE.categories
+    .filter(c => s.byCat[c.id])
+    .sort((a, b) => (s.byCat[b.id] || 0) - (s.byCat[a.id] || 0))
+    .map(c => `
+      <tr>
+        <td><span class="legend"><span class="swatch" style="background:${c.color}"></span></span> ${escapeHTML(c.label)}</td>
+        <td class="num">${formatHoursDecimal(s.byCat[c.id])}</td>
+        <td class="num">${s.totalMin ? ((s.byCat[c.id] / s.totalMin) * 100).toFixed(0) : 0}%</td>
+      </tr>`).join('');
+
+  document.getElementById('packetPreview').innerHTML = `
+    <p style="color:var(--muted);font-size:13px;margin:0 0 12px">${from} → ${to}</p>
+    <table>
+      <thead><tr><th>Category</th><th class="num">Hours</th><th class="num">Share</th></tr></thead>
+      <tbody>${rows || '<tr><td colspan="3" class="empty">No entries in this period.</td></tr>'}</tbody>
+      <tfoot>
+        <tr><th>Total tracked</th><th class="num">${formatHoursDecimal(s.totalMin)}</th><th></th></tr>
+        <tr><th>After-hours</th><th class="num">${formatHoursDecimal(s.afterHoursMin)}</th><th class="num">${s.totalMin ? ((s.afterHoursMin / s.totalMin) * 100).toFixed(0) : 0}%</th></tr>
+        <tr><th>Missed breaks</th><th class="num">${s.breaks.length}</th><th></th></tr>
+      </tfoot>
+    </table>`;
+}
+
+function generatePacketPDF() {
+  const from = document.getElementById('packetFrom').value || daysAgoStr(29);
+  const to = document.getElementById('packetTo').value || todayStr();
+  const narrative = document.getElementById('packetNarrative').value.trim();
+  const includeEntries = document.getElementById('packetIncludeEntries').checked;
+  const includeBreaks = document.getElementById('packetIncludeBreaks').checked;
+  const s = summarize(from, to);
+  const days = Math.max(1, Math.round((new Date(to) - new Date(from)) / 86400000) + 1);
+  const weeks = days / 7;
+  const benchmarkHours = STATE.settings.weeklyHoursBenchmark * STATE.settings.fte * weeks;
+
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ unit: 'pt', format: 'letter' });
+  const margin = 54;
+  let y = margin;
+
+  // Header
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(16);
+  doc.text('Workload Review Documentation Packet', margin, y);
+  y += 22;
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(10);
+  doc.setTextColor(100);
+  doc.text('Member-generated supporting documentation — UMPNC workload review process', margin, y);
+  y += 14;
+  doc.text(`Generated ${new Date().toLocaleString()}`, margin, y);
+  y += 20;
+  doc.setTextColor(0);
+
+  // Member info
+  if (STATE.settings.name || STATE.settings.role) {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(11);
+    if (STATE.settings.name) { doc.text(STATE.settings.name, margin, y); y += 14; }
+    if (STATE.settings.role) {
+      doc.setFont('helvetica', 'normal');
+      doc.text(STATE.settings.role, margin, y); y += 14;
+    }
+    y += 6;
+  }
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(11);
+  doc.text(`Period: ${from} through ${to}  (${days} days, ${weeks.toFixed(1)} weeks)`, margin, y);
+  y += 14;
+  doc.text(`FTE: ${STATE.settings.fte}    Weekly hours benchmark: ${STATE.settings.weeklyHoursBenchmark}h`, margin, y);
+  y += 14;
+  doc.text(`Benchmark for period: ${benchmarkHours.toFixed(1)}h    Tracked: ${formatHoursDecimal(s.totalMin)}h    Variance: ${(s.totalMin/60 - benchmarkHours).toFixed(1)}h`, margin, y);
+  y += 20;
+
+  // Narrative
+  if (narrative) {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(12);
+    doc.text('Narrative', margin, y); y += 16;
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(11);
+    const lines = doc.splitTextToSize(narrative, 612 - margin * 2);
+    doc.text(lines, margin, y);
+    y += lines.length * 14 + 12;
+  }
+
+  // Hours by category table
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(12);
+  doc.text('Hours by category', margin, y); y += 6;
+
+  const catRows = STATE.categories
+    .filter(c => s.byCat[c.id])
+    .sort((a, b) => (s.byCat[b.id] || 0) - (s.byCat[a.id] || 0))
+    .map(c => [
+      c.label,
+      formatHoursDecimal(s.byCat[c.id]),
+      s.totalMin ? ((s.byCat[c.id] / s.totalMin) * 100).toFixed(0) + '%' : '0%'
+    ]);
+  catRows.push(['TOTAL TRACKED', formatHoursDecimal(s.totalMin), '100%']);
+  catRows.push(['  of which after-hours', formatHoursDecimal(s.afterHoursMin), s.totalMin ? ((s.afterHoursMin / s.totalMin) * 100).toFixed(0) + '%' : '0%']);
+
+  doc.autoTable({
+    startY: y + 8,
+    head: [['Category', 'Hours', 'Share']],
+    body: catRows,
+    styles: { fontSize: 10, cellPadding: 6 },
+    headStyles: { fillColor: [30, 64, 175] },
+    columnStyles: { 1: { halign: 'right' }, 2: { halign: 'right' } },
+    margin: { left: margin, right: margin }
+  });
+  y = doc.lastAutoTable.finalY + 16;
+
+  // Missed breaks
+  if (includeBreaks && s.breaks.length) {
+    if (y > 680) { doc.addPage(); y = margin; }
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(12);
+    doc.text(`Missed breaks (${s.breaks.length})`, margin, y);
+    doc.autoTable({
+      startY: y + 8,
+      head: [['Date', 'Type', 'Reason / context']],
+      body: s.breaks.sort((a,b) => a.date.localeCompare(b.date)).map(b => [
+        b.date,
+        b.type === 'meal' ? 'Meal' : 'Rest',
+        b.reason || ''
+      ]),
+      styles: { fontSize: 10, cellPadding: 6 },
+      headStyles: { fillColor: [30, 64, 175] },
+      margin: { left: margin, right: margin }
+    });
+    y = doc.lastAutoTable.finalY + 16;
+  }
+
+  // Entry log appendix
+  if (includeEntries && s.entries.length) {
+    doc.addPage();
+    y = margin;
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(12);
+    doc.text(`Detailed entry log (${s.entries.length} entries)`, margin, y);
+    const rows = [...s.entries]
+      .sort((a, b) => new Date(a.start) - new Date(b.start))
+      .map(e => {
+        const cat = getCategory(e.categoryId);
+        return [
+          toLocalDateString(e.start),
+          formatTime(e.start) + ' – ' + formatTime(e.end),
+          cat.label,
+          formatHoursDecimal(entryDurationMinutes(e)),
+          e.afterHours ? 'Y' : '',
+          e.notes || ''
+        ];
+      });
+    doc.autoTable({
+      startY: y + 8,
+      head: [['Date', 'Time', 'Category', 'Hours', 'A/H', 'Notes']],
+      body: rows,
+      styles: { fontSize: 9, cellPadding: 4 },
+      headStyles: { fillColor: [30, 64, 175] },
+      columnStyles: { 3: { halign: 'right' } },
+      margin: { left: margin, right: margin }
+    });
+  }
+
+  // Footer on every page
+  const pageCount = doc.internal.getNumberOfPages();
+  for (let i = 1; i <= pageCount; i++) {
+    doc.setPage(i);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8);
+    doc.setTextColor(140);
+    doc.text(`Member-generated documentation · page ${i} of ${pageCount}`, margin, 770);
+    doc.setTextColor(0);
+  }
+
+  const fname = `workload-packet_${from}_to_${to}.pdf`;
+  doc.save(fname);
+}
+
+/* ========================================================================
+   CSV / BACKUP
+   ======================================================================== */
+
+function exportCSV(kind) {
+  const from = document.getElementById('csvFrom').value || daysAgoStr(89);
+  const to = document.getElementById('csvTo').value || todayStr();
+  let rows = [], filename = '';
+  if (kind === 'entries') {
+    filename = `entries_${from}_to_${to}.csv`;
+    rows.push(['date', 'start', 'end', 'category', 'hours', 'after_hours', 'notes']);
+    for (const e of STATE.entries) {
+      if (!inRange(e.start, from, to)) continue;
+      rows.push([
+        toLocalDateString(e.start),
+        new Date(e.start).toLocaleString(),
+        new Date(e.end).toLocaleString(),
+        getCategory(e.categoryId).label,
+        formatHoursDecimal(entryDurationMinutes(e)),
+        e.afterHours ? 'yes' : 'no',
+        e.notes || ''
+      ]);
+    }
+  } else if (kind === 'breaks') {
+    filename = `missed-breaks_${from}_to_${to}.csv`;
+    rows.push(['date', 'type', 'reason']);
+    for (const b of STATE.missedBreaks) {
+      if (!inRange(b.date, from, to)) continue;
+      rows.push([b.date, b.type, b.reason || '']);
+    }
+  } else if (kind === 'daily') {
+    filename = `daily-totals_${from}_to_${to}.csv`;
+    const s = summarize(from, to);
+    const cats = STATE.categories;
+    rows.push(['date', ...cats.map(c => c.label), 'total', 'after_hours']);
+    const dates = Object.keys(s.byDay).sort();
+    for (const d of dates) {
+      const day = s.byDay[d];
+      const ahMin = STATE.entries
+        .filter(e => toLocalDateString(e.start) === d && e.afterHours)
+        .reduce((sum, e) => sum + entryDurationMinutes(e), 0);
+      rows.push([
+        d,
+        ...cats.map(c => formatHoursDecimal(day[c.id] || 0)),
+        formatHoursDecimal(day.total),
+        formatHoursDecimal(ahMin)
+      ]);
+    }
+  }
+  downloadFile(filename, toCSV(rows), 'text/csv');
+}
+
+function toCSV(rows) {
+  return rows.map(r => r.map(cell => {
+    const s = String(cell == null ? '' : cell);
+    if (s.includes('"') || s.includes(',') || s.includes('\n')) {
+      return '"' + s.replace(/"/g, '""') + '"';
+    }
+    return s;
+  }).join(',')).join('\n');
+}
+
+/* ------------------------------------------------------------------------
+   CSV IMPORT
+   ------------------------------------------------------------------------ */
+
+const CUSTOM_PALETTE = ['#0891b2', '#15803d', '#a16207', '#9333ea', '#db2777', '#0369a1', '#65a30d', '#c2410c'];
+
+function parseCSV(text) {
+  // RFC4180-ish: handles quoted fields, escaped quotes, CR/LF line endings.
+  const rows = [];
+  let row = [], field = '', inQuotes = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') { field += '"'; i++; }
+        else inQuotes = false;
+      } else { field += ch; }
+    } else {
+      if (ch === '"') inQuotes = true;
+      else if (ch === ',') { row.push(field); field = ''; }
+      else if (ch === '\n' || ch === '\r') {
+        if (field !== '' || row.length) { row.push(field); rows.push(row); row = []; field = ''; }
+        if (ch === '\r' && text[i + 1] === '\n') i++;
+      } else { field += ch; }
+    }
+  }
+  if (field !== '' || row.length) { row.push(field); rows.push(row); }
+  return rows;
+}
+
+function parseFlexibleDateTime(s) {
+  if (!s) return null;
+  const trimmed = String(s).trim();
+  if (!trimmed) return null;
+  // Try native Date first — handles ISO, RFC, and most locale formats.
+  let d = new Date(trimmed);
+  if (!isNaN(d)) return d;
+  // Fallback: "YYYY-MM-DD HH:MM" with a space (Safari sometimes balks).
+  const m = trimmed.match(/^(\d{4})-(\d{1,2})-(\d{1,2})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+  if (m) {
+    d = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0));
+    if (!isNaN(d)) return d;
+  }
+  return null;
+}
+
+function parseFlexibleDate(s) {
+  if (!s) return null;
+  const trimmed = String(s).trim();
+  // Already YYYY-MM-DD
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+  // Locale-ish — convert via Date
+  const d = parseFlexibleDateTime(trimmed);
+  return d ? toLocalDateString(d) : null;
+}
+
+function findCategoryByLabel(label) {
+  const norm = label.trim().toLowerCase();
+  return STATE.categories.find(c => c.label.toLowerCase() === norm) || null;
+}
+
+function ensureCategory(label) {
+  const existing = findCategoryByLabel(label);
+  if (existing) return existing;
+  const color = CUSTOM_PALETTE[STATE.categories.length % CUSTOM_PALETTE.length];
+  const cat = { id: 'custom_' + uid(), label: label.trim(), color, builtin: false };
+  STATE.categories.push(cat);
+  return cat;
+}
+
+async function importCSV() {
+  const kind = document.getElementById('csvImportKind').value;
+  const fileInput = document.getElementById('csvImportFile');
+  const resultEl = document.getElementById('csvImportResult');
+  const file = fileInput.files[0];
+  if (!file) { resultEl.textContent = 'Pick a file first.'; return; }
+
+  let text;
+  try { text = await file.text(); }
+  catch (e) { resultEl.textContent = 'Could not read file: ' + e.message; return; }
+
+  const rows = parseCSV(text).filter(r => r.some(c => c && c.trim() !== ''));
+  if (!rows.length) { resultEl.textContent = 'File is empty.'; return; }
+
+  const header = rows[0].map(h => h.trim().toLowerCase());
+  const dataRows = rows.slice(1);
+  const col = (name) => header.indexOf(name);
+
+  if (kind === 'entries') {
+    for (const required of ['start', 'end', 'category']) {
+      if (col(required) < 0) {
+        resultEl.innerHTML = `<span style="color:var(--danger)">Missing required column: <code>${required}</code>. Need at least: date, start, end, category, hours, after_hours, notes.</span>`;
+        return;
+      }
+    }
+    const existingKeys = new Set(STATE.entries.map(e => `${e.start}|${e.end}|${e.categoryId}`));
+    const toAdd = [];
+    const newCats = new Set();
+    let skipped = 0, badRows = 0;
+    for (const r of dataRows) {
+      const startStr = r[col('start')];
+      const endStr = r[col('end')];
+      const catLabel = r[col('category')];
+      if (!startStr || !endStr || !catLabel) { badRows++; continue; }
+      const startDt = parseFlexibleDateTime(startStr);
+      const endDt = parseFlexibleDateTime(endStr);
+      if (!startDt || !endDt || endDt <= startDt) { badRows++; continue; }
+      const start = startDt.toISOString();
+      const end = endDt.toISOString();
+      const cat = ensureCategory(catLabel);
+      if (!findCategoryByLabel(catLabel) || !STATE.categories.find(c => c.id === cat.id && c.builtin)) {
+        if (!cat.builtin) newCats.add(cat.label);
+      }
+      const key = `${start}|${end}|${cat.id}`;
+      if (existingKeys.has(key)) { skipped++; continue; }
+      existingKeys.add(key);
+      const ahCell = (col('after_hours') >= 0 ? (r[col('after_hours')] || '') : '').trim().toLowerCase();
+      const afterHours = ahCell === 'yes' || ahCell === 'true' || ahCell === '1' || (ahCell === '' && isAfterHours(start));
+      const notes = col('notes') >= 0 ? (r[col('notes')] || '').trim() : '';
+      toAdd.push({ id: uid(), categoryId: cat.id, start, end, afterHours, notes });
+    }
+    const confirmMsg =
+      `Import ${toAdd.length} entries?\n` +
+      (skipped ? `${skipped} duplicate(s) will be skipped.\n` : '') +
+      (badRows ? `${badRows} row(s) had invalid dates and were ignored.\n` : '') +
+      (newCats.size ? `${newCats.size} new categor${newCats.size === 1 ? 'y' : 'ies'} will be created: ${[...newCats].join(', ')}` : '');
+    if (!toAdd.length) {
+      // Roll back any auto-created categories that were only added for skipped/bad rows
+      // (best-effort: keep things tidy)
+      resultEl.innerHTML = `<span style="color:var(--muted)">Nothing to import. ${skipped} duplicate(s), ${badRows} bad row(s).</span>`;
+      return;
+    }
+    if (!confirm(confirmMsg)) {
+      // User canceled — revert any newly-added categories that have no entries yet
+      STATE.categories = STATE.categories.filter(c => c.builtin || STATE.entries.some(e => e.categoryId === c.id));
+      saveState();
+      renderAll();
+      return;
+    }
+    STATE.entries.push(...toAdd);
+    saveState();
+    renderAll();
+    resultEl.innerHTML = `<span style="color:var(--good)">Imported ${toAdd.length} entries.</span> ${skipped} duplicate(s), ${badRows} bad row(s).`;
+  } else if (kind === 'breaks') {
+    if (col('date') < 0 || col('type') < 0) {
+      resultEl.innerHTML = `<span style="color:var(--danger)">Missing required column. Need: <code>date,type,reason</code>.</span>`;
+      return;
+    }
+    const existingKeys = new Set(STATE.missedBreaks.map(b => `${b.date}|${b.type}|${b.reason || ''}`));
+    const toAdd = [];
+    let skipped = 0, badRows = 0;
+    for (const r of dataRows) {
+      const date = parseFlexibleDate(r[col('date')]);
+      const typeRaw = (r[col('type')] || '').trim().toLowerCase();
+      if (!date || (typeRaw !== 'meal' && typeRaw !== 'rest')) { badRows++; continue; }
+      const reason = col('reason') >= 0 ? (r[col('reason')] || '').trim() : '';
+      const key = `${date}|${typeRaw}|${reason}`;
+      if (existingKeys.has(key)) { skipped++; continue; }
+      existingKeys.add(key);
+      toAdd.push({ id: uid(), date, type: typeRaw, reason });
+    }
+    if (!toAdd.length) {
+      resultEl.innerHTML = `<span style="color:var(--muted)">Nothing to import. ${skipped} duplicate(s), ${badRows} bad row(s).</span>`;
+      return;
+    }
+    if (!confirm(`Import ${toAdd.length} missed-break records?\n${skipped ? skipped + ' duplicate(s) skipped.\n' : ''}${badRows ? badRows + ' bad row(s) ignored.' : ''}`)) return;
+    STATE.missedBreaks.push(...toAdd);
+    saveState();
+    renderAll();
+    resultEl.innerHTML = `<span style="color:var(--good)">Imported ${toAdd.length} missed-break records.</span> ${skipped} duplicate(s), ${badRows} bad row(s).`;
+  }
+  fileInput.value = '';
+}
+
+function exportBackup() {
+  const data = JSON.stringify(STATE, null, 2);
+  const fname = `aprn-workload-backup_${todayStr()}.json`;
+  downloadFile(fname, data, 'application/json');
+  STATE.settings.lastBackupAt = new Date().toISOString();
+  saveState();
+  updateBackupNag();
+}
+
+function dismissBackupNag() {
+  STATE.settings.backupNagDismissedAt = new Date().toISOString();
+  saveState();
+  document.getElementById('backupNag').style.display = 'none';
+}
+
+function daysSince(iso) {
+  if (!iso) return Infinity;
+  return (Date.now() - new Date(iso).getTime()) / 86400000;
+}
+
+function updateBackupNag() {
+  const banner = document.getElementById('backupNag');
+  const hasData = STATE.entries.length > 0 || STATE.missedBreaks.length > 0;
+  if (!hasData) { banner.style.display = 'none'; return; }
+  const daysSinceBackup = daysSince(STATE.settings.lastBackupAt);
+  const daysSinceDismiss = daysSince(STATE.settings.backupNagDismissedAt);
+  // Show if never backed up + dismissed >2 days ago, OR last backup >7 days ago + dismissed >2 days ago
+  const stale = daysSinceBackup > 7;
+  if (!stale) { banner.style.display = 'none'; return; }
+  if (daysSinceDismiss < 2) { banner.style.display = 'none'; return; }
+  const title = document.getElementById('backupNagTitle');
+  const body = document.getElementById('backupNagBody');
+  if (STATE.settings.lastBackupAt) {
+    title.textContent = `Back up your data — last backup ${Math.floor(daysSinceBackup)} days ago`;
+    body.textContent = 'localStorage can be cleared by the browser, especially on iOS. Download a fresh copy.';
+  } else {
+    title.textContent = 'Back up your data';
+    body.textContent = 'You haven’t backed up yet. If this browser is cleared, your tracking data is gone.';
+  }
+  banner.style.display = '';
+}
+
+function restoreBackup(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    try {
+      const parsed = JSON.parse(e.target.result);
+      if (!parsed.schemaVersion || !Array.isArray(parsed.entries)) {
+        alert('That file does not look like a valid backup.');
+        return;
+      }
+      if (!confirm(`Restore ${parsed.entries.length} entries and ${(parsed.missedBreaks||[]).length} breaks? This REPLACES all current data.`)) return;
+      STATE = {
+        ...structuredClone(DEFAULT_STATE),
+        ...parsed,
+        settings: { ...DEFAULT_STATE.settings, ...(parsed.settings || {}) }
+      };
+      saveState();
+      renderAll();
+      alert('Restore complete.');
+    } catch (err) {
+      alert('Failed to parse backup: ' + err.message);
+    }
+  };
+  reader.readAsText(file);
+  event.target.value = '';
+}
+
+function wipeAll() {
+  if (!confirm('This will permanently delete ALL entries, missed breaks, categories, and settings from this browser. This cannot be undone. Continue?')) return;
+  if (!confirm('Are you absolutely sure?')) return;
+  localStorage.removeItem(STORAGE_KEY);
+  STATE = structuredClone(DEFAULT_STATE);
+  renderAll();
+  alert('All data erased.');
+}
+
+function downloadFile(filename, content, mime) {
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/* ========================================================================
+   MISC
+   ======================================================================== */
+
+function escapeHTML(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function switchTab(name) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === name));
+  document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === 'panel-' + name));
+  if (name === 'dashboard') renderDashboard();
+  if (name === 'packet') renderPacketPreview();
+}
+
+function renderAll() {
+  renderCategoryButtons();
+  renderEntriesTable();
+  renderBreaksTable();
+  renderCategoryList();
+  // re-render dashboard / packet only if visible
+  if (document.getElementById('panel-dashboard').classList.contains('active')) renderDashboard();
+  if (document.getElementById('panel-packet').classList.contains('active')) renderPacketPreview();
+}
+
+/* ========================================================================
+   INIT
+   ======================================================================== */
+
+window.addEventListener('DOMContentLoaded', () => {
+  // Register service worker for offline support (skip on file:// — SW requires http/https)
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    navigator.serviceWorker.register('sw.js').catch(err => console.warn('SW registration failed', err));
+  }
+
+  // PWA install hint: show on iOS Safari (no beforeinstallprompt) if not already standalone
+  const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone;
+  const isIOSSafari = /iPhone|iPad|iPod/.test(navigator.userAgent) && /Safari/.test(navigator.userAgent) && !/CriOS|FxiOS|EdgiOS/.test(navigator.userAgent);
+  if (isIOSSafari && !isStandalone && !sessionStorage.getItem('installHintShown')) {
+    document.getElementById('installHintBody').textContent = 'Tap the Share button, then "Add to Home Screen" — it makes the app work offline and survive Safari clearing storage.';
+    document.getElementById('installHint').style.display = '';
+    sessionStorage.setItem('installHintShown', '1');
+  }
+
+  // beforeinstallprompt (Android Chrome, desktop Chrome/Edge)
+  let deferredInstallPrompt = null;
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    if (!isStandalone) {
+      const hint = document.getElementById('installHint');
+      document.getElementById('installHintBody').innerHTML = 'Install this as an app for offline use. <button class="link" style="padding:0" onclick="window.__triggerInstall && window.__triggerInstall()">Install now</button>';
+      hint.style.display = '';
+    }
+  });
+  window.__triggerInstall = async () => {
+    if (!deferredInstallPrompt) return;
+    deferredInstallPrompt.prompt();
+    await deferredInstallPrompt.userChoice;
+    deferredInstallPrompt = null;
+    document.getElementById('installHint').style.display = 'none';
+  };
+
+  // First-run privacy
+  if (!STATE.settings.privacyAcknowledged) {
+    document.getElementById('privacyModal').style.display = 'flex';
+  } else {
+    document.getElementById('phiBanner').style.display = '';
+  }
+
+  updateBackupNag();
+
+  // Tabs
+  document.querySelectorAll('.tab').forEach(btn => {
+    btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+  });
+
+  // Defaults
+  document.getElementById('breakDate').value = todayStr();
+  document.getElementById('packetFrom').value = daysAgoStr(29);
+  document.getElementById('packetTo').value = todayStr();
+  document.getElementById('csvFrom').value = daysAgoStr(29);
+  document.getElementById('csvTo').value = todayStr();
+  document.getElementById('dashFrom').value = daysAgoStr(29);
+  document.getElementById('dashTo').value = todayStr();
+
+  loadSettingsIntoForm();
+  renderAll();
+
+  // tick the running timer label every 15 seconds
+  setInterval(tickTimer, 15000);
+  tickTimer();
+});
+</script>
+</body>
+</html>

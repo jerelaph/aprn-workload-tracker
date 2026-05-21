@@ -1,0 +1,16 @@
+# Build artifacts
+_build_*.py
+__pycache__/
+*.pyc
+
+# OS noise
+.DS_Store
+Thumbs.db
+
+# Editor noise
+.vscode/
+.idea/
+*.swp
+
+# Local backups the user might generate
+aprn-workload-backup_*.json
